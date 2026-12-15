@@ -1,0 +1,63 @@
+# 푸시할 때마다 — ① lint · 타입 검사 · 빌드  ② E2E (빈 DB 에서 처음부터 끝까지 · Playwright)
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # prisma.config.ts 가 이 변수를 읽기만 한다 (접속은 안 한다). 형식만 맞으면 된다.
+    env:
+      DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # CI 전용 일회용 DB — 이 작업이 끝나면 컨테이너째 사라진다. E2E 는 이 주소에서 DB 이름만 `issuetracker_e2e` 로 바꿔 쓴다
+    env:
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/ci
+      # ★ 앱은 서울 시간으로 돈다(운영 서버 · 테스트 브라우저 timezoneId 와 같게). 러너 기본 UTC 로 두면
+      #   서버가 그린 날짜와 브라우저가 그린 날짜가 달라 hydration 오류가 난다
+      TZ: Asia/Seoul
+      # 빌드해서 띄운다(`next start`) — 새 러너의 개발 서버는 화면마다 처음 컴파일해 hydration 이 늦다
+      IT_E2E_PROD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # docker-compose.yml 과 같은 옵션 — 한글 전문검색(ngram 2글자) · utf8mb4 · 서울 시간
+      - name: MySQL 8.4
+        run: |
+          docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD=ci -e TZ=Asia/Seoul mysql:8.4 \
+            --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci --ngram-token-size=2
+          for i in $(seq 1 90); do
+            docker exec db mysql -h127.0.0.1 -uroot -pci -e "SELECT 1" >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs db; exit 1
+      - run: npm ci
+      # 실패한 테스트의 영상 녹화에 필요 (브라우저는 러너의 Chrome 을 쓴다)
+      - run: npx playwright install ffmpeg
+      # playwright.config.ts 가 시스템 Chrome(channel: chrome)을 쓴다 — 러너에 이미 깔려 있다
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

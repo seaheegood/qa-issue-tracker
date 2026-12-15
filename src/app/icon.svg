@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 브라우저 탭 아이콘 (S-09-1 · 2026-12-09) — 색 없이 한 가지 모양. 밝은 탭은 검정, 어두운 탭은 흰색 (브라우저 · OS 밝기를 따른다) -->
+  <style>.m{stroke:#1f2328}@media (prefers-color-scheme:dark){.m{stroke:#ffffff}}</style>
+  <circle class="m" cx="32" cy="32" r="25"/>
+  <path class="m" d="M21.5 33l7.5 7.5 14-15"/>
+</svg>
